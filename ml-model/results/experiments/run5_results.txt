@@ -1,0 +1,10 @@
+best epoch 127  val acc 1.0000
+TEST (142 videos): top-1 0.9789  top-5 1.0000  loss 0.137
+  original test videos: 0.9691 (97 clips)
+  your own held-out clips: 1.0000 (45 clips)
+parameters: 241,321
+
+Wrong test videos (3):
+  41. you  ->  predicted 40. I
+  46. you (plural)  ->  predicted 41. you
+  19. Ball  ->  predicted 48. Hello
