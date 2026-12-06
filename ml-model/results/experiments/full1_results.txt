@@ -1,0 +1,34 @@
+best epoch 159  val acc 0.9673
+TEST (661 videos): top-1 0.9592  top-5 0.9924  loss 0.284
+  original test videos: 0.9562 (616 clips)
+  your own held-out clips: 1.0000 (45 clips)
+parameters: 680,135
+
+Wrong test videos (27):
+  79. short  ->  predicted 93. Soldier
+  82. narrow  ->  predicted 76. Week
+  94. good  ->  predicted 49. Blue
+  3. Fish  ->  predicted 15. Boat
+  38. Dress  ->  predicted 46. Clothing
+  38. Dress  ->  predicted 46. Clothing
+  46. Clothing  ->  predicted 38. Dress
+  48. Green  ->  predicted 48. Hello
+  48. Green  ->  predicted 48. Hello
+  48. Green  ->  predicted 48. Hello
+  51. Brown  ->  predicted 87. Doctor
+  52. Pink  ->  predicted 47. Red
+  72. Saturday  ->  predicted 66. Sunday
+  51. Good Morning  ->  predicted 5. Beautiful
+  56. Pleased  ->  predicted 22. Restaurant
+  29. Door  ->  predicted 21. Sign
+  34. Pen  ->  predicted 33. Pencil
+  34. Pen  ->  predicted 35. Photograph
+  35. Photograph  ->  predicted 36. Soap
+  42. Paper  ->  predicted 43. Lock
+  48. Card  ->  predicted 69. Wednesday
+  49. Ring  ->  predicted 69. Wednesday
+  61. Father  ->  predicted 62. Parent
+  23. Court  ->  predicted 28. Store or Shop
+  25. Office  ->  predicted 49. Blue
+  41. you  ->  predicted 40. I
+  63. Winter  ->  predicted 88. cold

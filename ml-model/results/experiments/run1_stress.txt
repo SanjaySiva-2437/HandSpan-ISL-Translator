@@ -1,0 +1,19 @@
+Stress test on 97 test clips (5 random repeats per condition)
+weights: see run name
+
+condition                         top-1
+clean (no change)                  95.9%
+tilt up to 10 deg                  92.8%
+tilt up to 20 deg                  77.3%
+body turned up to 20 deg           94.6%
+body turned up to 35 deg           88.7%
+camera above/below 15 deg          81.0%
+stretched / sheared                93.8%
+landmark jitter (heavy)            95.9%
+10% hand detections missed         95.1%
+30% hand detections missed         93.4%
+a hand lost 3-8 frames             90.9%
+hands leave top of frame           95.9%
+different speed / trimming         94.4%
+mirrored (left-handed signer)      30.9%
+everything together                76.3%

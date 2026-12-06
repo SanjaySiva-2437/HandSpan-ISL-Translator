@@ -1,0 +1,8 @@
+best epoch 108  val acc 1.0000
+TEST (97 videos): top-1 0.9691  top-5 1.0000  loss 0.149
+parameters: 240,808
+
+Wrong test videos (3):
+  40. I  ->  predicted 41. you
+  41. you  ->  predicted 40. I
+  46. you (plural)  ->  predicted 41. you
