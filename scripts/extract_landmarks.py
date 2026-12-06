@@ -11,11 +11,15 @@ Feature layout per frame (see spec.md):
 Usage:
   python extract_landmarks.py --videos F:\\include_data\\videos --out F:\\include_data\\landmarks
   python extract_landmarks.py --videos ... --out ... --limit 20      # quick test
+  python extract_landmarks.py --videos ... --out ... --workers 6     # several videos at once (full dataset)
+
+Re-running is safe: videos whose .npy already exists are skipped ("cached").
 """
 import argparse
 import csv
 import sys
 import urllib.request
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 import cv2
@@ -136,6 +140,38 @@ def process_video(path: Path, model_dir: Path, T: int, stride: int, width: int):
     return arr[idx], total, hand_rate
 
 
+def handle(v: Path, videos: Path, out: Path, models: Path, frames: int, stride: int, width: int):
+    """Process one video (runs in a worker process). Returns its manifest row."""
+    rel = v.relative_to(videos)
+    npy = (out / rel).with_suffix(".npy")
+    category = rel.parts[0] if len(rel.parts) > 2 else ""
+    label = rel.parts[-2] if len(rel.parts) > 1 else ""
+    if npy.exists():
+        arr = np.load(npy)
+        return [str(rel), category, label, str(npy.relative_to(out)),
+                "", "%.3f" % float((arr[:, 140:142].max(axis=1) > 0).mean()), "cached"]
+    try:
+        res = process_video(v, models, frames, stride, width)
+    except Exception as e:  # a broken video must not stop a 4,000-video run
+        print(f"\n  error in {rel}: {e}", file=sys.stderr)
+        res = None
+    if res is None or res[0] is None:
+        return [str(rel), category, label, "", "", "0", "FAILED"]
+    arr, total, hand_rate = res
+    npy.parent.mkdir(parents=True, exist_ok=True)
+    np.save(npy, arr)
+    return [str(rel), category, label, str(npy.relative_to(out)), total, "%.3f" % hand_rate, "ok"]
+
+
+def write_manifest(path: Path, rows):
+    rows = sorted(rows, key=lambda r: r[0])
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["video_path", "category", "label", "npy_path",
+                    "n_frames", "hand_frame_rate", "status"])
+        w.writerows(rows)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--videos", required=True, type=Path)
@@ -145,39 +181,32 @@ def main():
     ap.add_argument("--stride", type=int, default=1, help="use every Nth frame")
     ap.add_argument("--width", type=int, default=640, help="downscale frames to this width")
     ap.add_argument("--limit", type=int, default=0, help="process only N videos (test)")
+    ap.add_argument("--workers", type=int, default=1,
+                    help="videos processed in parallel (try your CPU core count minus 2)")
     args = ap.parse_args()
 
     vids = sorted(p for p in args.videos.rglob("*") if p.suffix.lower() in VIDEO_EXT)
     if args.limit:
         vids = vids[:args.limit]
-    print(f"{len(vids)} videos found")
+    print(f"{len(vids)} videos found, {args.workers} worker(s)")
     args.out.mkdir(parents=True, exist_ok=True)
     manifest_path = args.out / "manifest.csv"
+    # download the .task files once, before the workers start
+    ensure_model(args.models / "hand_landmarker.task", HAND_URL)
+    ensure_model(args.models / "pose_landmarker_lite.task", POSE_URL)
+    jobs = (args.videos, args.out, args.models, args.frames, args.stride, args.width)
     rows = []
-    for v in tqdm(vids):
-        rel = v.relative_to(args.videos)
-        npy = (args.out / rel).with_suffix(".npy")
-        category = rel.parts[0] if len(rel.parts) > 2 else ""
-        label = rel.parts[-2] if len(rel.parts) > 1 else ""
-        if npy.exists():
-            arr = np.load(npy)
-            rows.append([str(rel), category, label, str(npy.relative_to(args.out)),
-                         "", "%.3f" % float((arr[:, 140:142].max(axis=1) > 0).mean()), "cached"])
-            continue
-        res = process_video(v, args.models, args.frames, args.stride, args.width)
-        if res is None or res[0] is None:
-            rows.append([str(rel), category, label, "", "", "0", "FAILED"])
-            continue
-        arr, total, hand_rate = res
-        npy.parent.mkdir(parents=True, exist_ok=True)
-        np.save(npy, arr)
-        rows.append([str(rel), category, label, str(npy.relative_to(args.out)),
-                     total, "%.3f" % hand_rate, "ok"])
-    with open(manifest_path, "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
-        w.writerow(["video_path", "category", "label", "npy_path",
-                    "n_frames", "hand_frame_rate", "status"])
-        w.writerows(rows)
+    if args.workers <= 1:
+        for v in tqdm(vids):
+            rows.append(handle(v, *jobs))
+    else:
+        with ProcessPoolExecutor(max_workers=args.workers) as pool:
+            futs = [pool.submit(handle, v, *jobs) for v in vids]
+            for k, fut in enumerate(tqdm(as_completed(futs), total=len(futs)), 1):
+                rows.append(fut.result())
+                if k % 200 == 0:
+                    write_manifest(manifest_path, rows)   # progress checkpoint
+    write_manifest(manifest_path, rows)
     failed = sum(r[-1] == "FAILED" for r in rows)
     print(f"Done. {len(rows) - failed} saved, {failed} failed. Manifest: {manifest_path}")
 

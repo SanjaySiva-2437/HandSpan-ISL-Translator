@@ -4,6 +4,8 @@ Step 7a: export the trained model to ONNX and check it matches the PyTorch model
 Writes:
   <out>/sign_model.onnx   the model (input "clip": 1 x 32 x 142, output "logits": 1 x N)
   <out>/labels.json       class names in model order, display names without the "48. " prefix
+  <out>/meta.json         (with --categories) the INCLUDE category of every class, for the app's sentence builder.
+                          Words you added yourself (e.g. Hukum) get the category "Custom".
 
 Usage (from the repo root, venv active):
   pip install onnx onnxruntime
@@ -28,11 +30,13 @@ def main():
     ap.add_argument("--data", required=True, type=Path)
     ap.add_argument("--label-map", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
+    ap.add_argument("--categories", type=Path, default=None,
+                    help="label_categories.json written by prepare_data.py (enables smarter sentences in the app)")
     args = ap.parse_args()
 
     label_map = json.loads(args.label_map.read_text(encoding="utf-8"))
     ordered = [n for n, _ in sorted(label_map.items(), key=lambda kv: kv[1])]
-    display = [re.sub(r"^\s*\d+\.\s*", "", n) for n in ordered]
+    display = [re.sub(r"^\s*(\d+|Ex)\.\s*", "", n) for n in ordered]   # "48. Hello" -> "Hello", "Ex. Monsoon" -> "Monsoon"
 
     model = load_model(args.weights, len(ordered))      # picks up config.json (extra features) next to best.pt
 
@@ -48,6 +52,12 @@ def main():
     (args.out / "labels.json").write_text(
         json.dumps(display, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Wrote {onnx_path} ({onnx_path.stat().st_size / 1024:.0f} KB) and labels.json")
+    if args.categories:
+        cats = json.loads(args.categories.read_text(encoding="utf-8"))
+        meta = {"version": 2, "labels": display,
+                "categories": [cats.get(n, "Custom") for n in ordered]}
+        (args.out / "meta.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"Wrote meta.json ({len(set(meta['categories']))} categories)")
 
     # ---- parity check against PyTorch on the real test clips ----
     import onnxruntime as ort

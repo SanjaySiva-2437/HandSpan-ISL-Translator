@@ -6,9 +6,12 @@ Reads the manifest written by extract_landmarks.py and produces:
   splits.csv            one row per video with its split (train / val / test)
   dataset.npz           X_train, y_train, X_val, y_val, X_test, y_test
   report.txt            counts per split and videos with weak hand detection
+  label_categories.json word folder name -> INCLUDE category (Adjectives, People, ...), used by the app's sentence builder
 
 Usage (from the repo root, venv active):
   python scripts\\prepare_data.py --landmarks F:\\include_data\\landmarks --out F:\\include_data\\processed --label-map label_map.json
+Full dataset (keeps the 40-word label_map.json untouched):
+  python scripts\\prepare_data.py --landmarks F:\\include_data\\landmarks --out F:\\isl-translator\\data\\processed_full --label-map label_map_full.json
 Add --skip-arrays to only build the label map and split (fast check, no .npy loading).
 """
 import argparse
@@ -45,7 +48,38 @@ def main():
     weak = [r for r in rows if float(r["hand_frame_rate"]) < 0.5]
     rows = [r for r in rows if float(r["hand_frame_rate"]) >= args.min_hand_rate]
 
+    # Some INCLUDE word folders hold a sub-folder "Extra" with more videos of that word
+    # (e.g. Places\32. Market\Extra\MVI_3409.MOV). Those belong to the word folder above.
+    moved = 0
+    for r in rows:
+        parts = [x for x in r["video_path"].replace("\\", "/").split("/") if x]
+        if r["label"].strip().lower() == "extra" and len(parts) >= 4:
+            r["label"] = parts[-3]
+            moved += 1
+    if moved:
+        print(f"{moved} videos in 'Extra' sub-folders counted as their parent word")
+
     labels = sorted({r["label"] for r in rows}, key=sort_key)
+
+    # word folders that look like the same word (e.g. "12. Loud" and "12. loud") would become two classes
+    def plain(name):
+        return re.sub(r"^\s*\d+\.\s*", "", name).strip().lower()
+    seen = defaultdict(list)
+    for lab in labels:
+        seen[plain(lab)].append(lab)
+    dups = {k: v for k, v in seen.items() if len(v) > 1}
+    if dups:
+        print("WARNING: these folders look like the same word and will be separate classes:")
+        for v in dups.values():
+            print("   ", " | ".join(v))
+        print("Rename the folders under the videos AND landmarks directories so they match, then re-run.\n")
+
+    cat_of = {}
+    for r in rows:
+        cat_of.setdefault(r["label"], r["category"])
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / "label_categories.json").write_text(
+        json.dumps({lab: cat_of[lab] for lab in labels}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     label_map = {name: i for i, name in enumerate(labels)}
     args.label_map.write_text(json.dumps(label_map, indent=2, ensure_ascii=False) + "\n",
                               encoding="utf-8")

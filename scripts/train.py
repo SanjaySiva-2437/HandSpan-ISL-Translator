@@ -4,7 +4,10 @@ Step 6: train a small sequence model on the landmark clips.
 Input : dataset.npz from prepare_data.py (X: N x 32 x 142), label_map.json
 Output: <out>/best.pt (weights), <out>/history.csv, <out>/results.txt
 
+Uses the NVIDIA GPU automatically when PyTorch can see it (prints "device cuda").
+
 Usage (from the repo root, venv active):
+  python scripts\\train.py --aug strong --feats dir,palm,pos,ext --hidden 192 --data F:\\isl-translator\\data\\processed_full\\dataset.npz --label-map label_map_full.json --out F:\\isl-translator\\data\\runs\\full1
   python scripts\\train.py --aug strong --data F:\\isl-translator\\data\\processed\\dataset.npz --label-map label_map.json --out F:\\isl-translator\\data\\runs\\run1
 """
 import argparse
@@ -40,8 +43,8 @@ class FeatNet(SignNet):
     to the 142 numbers of every frame. They are computed inside forward(), so the data files and the
     app input (32 x 142) stay exactly the same."""
 
-    def __init__(self, n_classes, groups):
-        super().__init__(n_classes, n_feat=142 + n_features(groups))
+    def __init__(self, n_classes, groups, hidden=128):
+        super().__init__(n_classes, n_feat=142 + n_features(groups), hidden=hidden)
         self.groups = tuple(groups)
 
     def forward(self, x):
@@ -50,17 +53,19 @@ class FeatNet(SignNet):
         return super().forward(torch.cat([x, features(x, self.groups, cat, shift)], dim=-1))
 
 
-def make_model(n_classes, groups=()):
-    return FeatNet(n_classes, groups) if groups else SignNet(n_classes)
+def make_model(n_classes, groups=(), hidden=128):
+    return FeatNet(n_classes, groups, hidden) if groups else SignNet(n_classes, hidden=hidden)
 
 
 def load_model(weights, n_classes):
     """Build the right model for a saved best.pt: reads config.json from the same folder (written by train.py)."""
     cfg_path = Path(weights).parent / "config.json"
-    groups = ()
+    groups, hidden = (), 128
     if cfg_path.exists():
-        groups = tuple(g for g in json.loads(cfg_path.read_text())["feats"].split(",") if g)
-    model = make_model(n_classes, groups)
+        cfg = json.loads(cfg_path.read_text())
+        groups = tuple(g for g in cfg["feats"].split(",") if g)
+        hidden = int(cfg.get("hidden", 128))
+    model = make_model(n_classes, groups, hidden)
     model.load_state_dict(torch.load(weights, map_location="cpu"))
     model.eval()
     return model
@@ -94,10 +99,10 @@ def augment(x, gen):
     return out
 
 
-def evaluate(model, X, y, k=5):
+def evaluate(model, X, y, k=5, device="cpu", batch=512):
     model.eval()
     with torch.no_grad():
-        logits = model(X)
+        logits = torch.cat([model(X[i:i + batch].to(device)).cpu() for i in range(0, len(X), batch)])
     pred = logits.argmax(1)
     top1 = (pred == y).float().mean().item()
     topk = (logits.topk(min(k, logits.shape[1]), dim=1).indices == y[:, None]).any(1).float().mean().item()
@@ -115,6 +120,9 @@ def main():
     ap.add_argument("--batch", type=int, default=32)
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--hidden", type=int, default=128,
+                    help="model width. 128 = the 40-word model; 192 is a good start for the full 263 words")
+    ap.add_argument("--device", default="auto", help="auto (GPU if available), cuda or cpu")
     ap.add_argument("--aug", choices=["basic", "strong"], default="strong",
                     help="basic = original small noise/scale/shift; strong = camera angle, tilt, hand loss, mirror (scripts/augmentation.py)")
     ap.add_argument("--feats", default="", help="extra input features, comma separated from: " + ",".join(GROUPS)
@@ -130,7 +138,12 @@ def main():
     for g in groups:
         if g not in GROUPS:
             raise SystemExit(f"unknown feature group {g!r}; choose from {GROUPS}")
-    (args.out / "config.json").write_text(json.dumps({"feats": ",".join(groups)}) + "\n")
+    (args.out / "config.json").write_text(json.dumps({"feats": ",".join(groups), "hidden": args.hidden}) + "\n")
+    device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
+    if device == "cuda":
+        print(f"device cuda ({torch.cuda.get_device_name(0)})")
+    else:
+        print("device cpu  (no GPU visible to PyTorch; see README: install the CUDA build of torch)")
 
     label_map = json.loads(args.label_map.read_text(encoding="utf-8"))
     names = [n for n, _ in sorted(label_map.items(), key=lambda kv: kv[1])]
@@ -140,7 +153,7 @@ def main():
     Xte, yte = torch.tensor(d["X_test"]), torch.tensor(d["y_test"])
     print(f"train {tuple(Xtr.shape)}  val {tuple(Xva.shape)}  test {tuple(Xte.shape)}  classes {len(names)}")
 
-    model = make_model(len(names), groups)
+    model = make_model(len(names), groups, args.hidden).to(device)
     n_params = sum(p.numel() for p in model.parameters())
     print(f"model parameters: {n_params:,}")
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-2)
@@ -159,7 +172,7 @@ def main():
                 xb = torch.from_numpy(augment_strong(Xtr[idx].numpy(), rng))
             else:
                 xb = augment(Xtr[idx], gen)
-            yb = ytr[idx]
+            xb, yb = xb.to(device, non_blocking=True), ytr[idx].to(device, non_blocking=True)
             logits = model(xb)
             loss = F.cross_entropy(logits, yb, label_smoothing=0.1)
             opt.zero_grad()
@@ -168,11 +181,11 @@ def main():
             sched.step()
             tl += loss.item() * len(idx)
             tc += (logits.argmax(1) == yb).sum().item()
-        vl, va, v5, _ = evaluate(model, Xva, yva)
+        vl, va, v5, _ = evaluate(model, Xva, yva, device=device)
         hist.append([ep, tl / len(Xtr), tc / len(Xtr), vl, va, v5])
         if va > best_acc or (va == best_acc and vl < best_loss):
             best_acc, best_loss, best_epoch, bad = va, vl, ep, 0
-            torch.save(model.state_dict(), args.out / "best.pt")
+            torch.save({k: v.detach().cpu() for k, v in model.state_dict().items()}, args.out / "best.pt")
         else:
             bad += 1
         if ep % 10 == 0 or ep == 1:
@@ -186,8 +199,8 @@ def main():
         w.writerow(["epoch", "train_loss", "train_acc", "val_loss", "val_acc", "val_top5"])
         w.writerows(hist)
 
-    model.load_state_dict(torch.load(args.out / "best.pt"))
-    tl_, ta, t5, pred = evaluate(model, Xte, yte)
+    model.load_state_dict(torch.load(args.out / "best.pt", map_location=device))
+    tl_, ta, t5, pred = evaluate(model, Xte, yte, device=device)
     lines = [f"best epoch {best_epoch}  val acc {best_acc:.4f}",
              f"TEST ({len(Xte)} videos): top-1 {ta:.4f}  top-5 {t5:.4f}  loss {tl_:.3f}",
              f"parameters: {n_params:,}", ""]
