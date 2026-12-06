@@ -1,0 +1,25 @@
+CROSS-VALIDATION  (5 folds x 1 repeat(s), aug=strong, epochs<=200, features=dir,palm,pos,ext, models per fold=1)
+clips tested: 682
+top-1 accuracy: 0.9853   (95% range 0.9732 to 0.9920)
+top-5 accuracy: 0.9971
+accuracy per fold: 0.978, 0.970, 0.993, 1.000, 0.985   (mean 0.9852, sd 0.0106)
+
+Hardest words:
+  41. you                  0.857
+  40. I                    0.857
+  46. you (plural)         0.905
+  8. Race (ethnicity)      0.929
+  21. Sign                 0.929
+  1. Religion              1.000
+  3. Medicine              1.000
+  2. Death                 1.000
+
+Most common mistakes (true -> predicted):
+  40. I -> 41. you   x3
+  41. you -> 40. I   x3
+  21. Sign -> 44. it   x1
+  8. Race (ethnicity) -> 50. Alright   x1
+  46. you (plural) -> 41. you   x1
+  46. you (plural) -> 4. Money   x1
+
+Compared with cv_baseline (same clips, first repeat): 7 clips now right that were wrong, 0 now wrong that were right.
