@@ -1,11 +1,11 @@
-# Publishes the app/ folder to GitHub Pages (HTTPS, so phones allow camera access).
+# Publishes the web-app/ folder to GitHub Pages (HTTPS, so phones allow camera access).
 # One-time setup: repo Settings -> Pages -> Source: "GitHub Actions".
 name: Deploy app to GitHub Pages
 
 on:
   push:
     branches: [master]
-    paths: ["app/**", ".github/workflows/pages.yml"]
+    paths: ["web-app/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -28,6 +28,6 @@ jobs:
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: app
+          path: web-app
       - id: deployment
         uses: actions/deploy-pages@v4

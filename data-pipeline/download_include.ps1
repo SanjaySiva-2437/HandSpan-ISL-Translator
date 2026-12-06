@@ -7,9 +7,9 @@
 # Use -DeleteZips to remove each zip right after it is unzipped (then you need only ~65 GB in total).
 #
 # Usage (PowerShell, from the repo root):
-#   powershell -ExecutionPolicy Bypass -File scripts\download_include.ps1 -Root F:\include_data
-#   powershell -ExecutionPolicy Bypass -File scripts\download_include.ps1 -Root F:\include_data -DeleteZips
-#   powershell -ExecutionPolicy Bypass -File scripts\download_include.ps1 -Root F:\include_data -Only Animals,Colours   # just some categories
+#   powershell -ExecutionPolicy Bypass -File data-pipeline\download_include.ps1 -Root F:\include_data
+#   powershell -ExecutionPolicy Bypass -File data-pipeline\download_include.ps1 -Root F:\include_data -DeleteZips
+#   powershell -ExecutionPolicy Bypass -File data-pipeline\download_include.ps1 -Root F:\include_data -Only Animals,Colours   # just some categories
 
 param(
     [string]$Root = "F:\include_data",
