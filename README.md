@@ -157,15 +157,11 @@ python -m http.server 8000      # then open http://localhost:8000 in Chrome
 
 ---
 
-## Team
+## Creator
 
-Built by **S. Sanjay Siva** ([@SanjaySiva-2437](https://github.com/SanjaySiva-2437)), SRM Institute of Science and Technology, as a BTech mini-project.
+Built by **S. Sanjay Siva** ([@SanjaySiva-2437](https://github.com/SanjaySiva-2437)), SRM Institute of Science and Technology
 
-<!-- Add teammates here:
-| Name | GitHub |
-|------|--------|
-| S. Sanjay Siva | [@SanjaySiva-2437](https://github.com/SanjaySiva-2437) |
--->
+
 
 ---
 
