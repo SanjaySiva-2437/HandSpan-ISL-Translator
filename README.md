@@ -1,4 +1,4 @@
-# 🤟 ISL Translator — Real-Time Indian Sign Language to Speech
+# ISL Translator — Real-Time Indian Sign Language to Speech
 
 > Sign in front of any webcam or phone camera and get English text and speech back, live, in the browser. 263 signs, 95.9% test accuracy, and the video never leaves your device.
 
